@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Jainee's Cute Counter (Cloud Version!)</title>
+    
+    <script src="https://www.gstatic.com/firebasejs/9.6.7/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.7/firebase-firestore-compat.js"></script>
+
+    <style>
+    @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;600&display=swap');
+
+    body {
+        font-family: 'Poppins', sans-serif;
+        background-color: #212121; /* Dark grey background */
+        color: #ffffff; /* White text */
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        height: 100vh;
+        margin: 0;
+        text-align: center;
+    }
+
+    #app-container {
+        background: #333333; /* Slightly lighter grey for the container */
+        padding: 40px;
+        border-radius: 15px;
+        border: 1px solid #444;
+        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+        width: 90%;
+        max-width: 500px;
+    }
+
+    h1 {
+        color: #ffc0cb; /* Baby pink */
+        margin-bottom: 10px;
+    }
+
+    h2 {
+        font-size: 4em;
+        color: #ffffff; /* White for the counter to stand out */
+        margin: 10px 0;
+    }
+
+    #cute-input {
+        background-color: #212121; /* Match the body background */
+        color: #ffffff; /* White text in the input */
+        width: calc(100% - 22px);
+        padding: 10px;
+        border-radius: 8px;
+        border: 1px solid #555;
+        font-size: 1em;
+        margin-bottom: 15px;
+    }
+    
+    /* Sets the placeholder text color to a light grey */
+    #cute-input::placeholder {
+        color: #bbb;
+    }
+
+    button {
+        background-color: #ffc0cb; /* Baby pink */
+        color: #333; /* Dark text for contrast on the light button */
+        border: none;
+        padding: 12px 20px;
+        border-radius: 8px;
+        font-size: 1em;
+        font-weight: 600; /* Makes button text bolder */
+        cursor: pointer;
+        margin: 5px;
+        transition: background-color 0.3s;
+    }
+
+    button:hover {
+        background-color: #ffb3c1; /* A slightly deeper pink for hover */
+    }
+    
+    #display-area {
+        margin-top: 30px;
+        min-height: 80px;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        font-size: 2em;
+        color: #ffffff;
+        font-weight: 600;
+        opacity: 0;
+        transform: scale(0.9);
+        transition: opacity 0.5s, transform 0.5s;
+    }
+
+    #display-area.visible {
+        opacity: 1;
+        transform: scale(1);
+    }
+</style>
+</head>
+<body>
+    <div id="app-container">
+        <h1>Jainee's Cute Counter</h1>
+        <p>Total things found cute:</p>
+        <h2 id="counter">...</h2> <input type="text" id="cute-input" placeholder="What did she find cute?">
+        <br>
+        <button id="add-button">Add to Cute List!</button>
+        <button id="show-button">Show All Cute Things</button>
+        <div id="display-area"></div>
+    </div>
+
+    <script>
+        // --- START OF FIREBASE SETUP ---
+
+        // PASTE YOUR FIREBASE CONFIG HERE
+        const firebaseConfig = {
+            apiKey: "AIzaSyCA_9PIA9QramxnovHRx-YsuUviurff2-k",
+            authDomain: "jainee-s-cute-counter.firebaseapp.com",
+            projectId: "jainee-s-cute-counter",
+            storageBucket: "jainee-s-cute-counter.firebasestorage.app",
+            messagingSenderId: "799040293636",
+            appId: "1:799040293636:web:312861a1bcdd52d75bde51"
+        };
+
+        // Initialize Firebase
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore(); // Get a reference to the Firestore database
+        const cuteThingsCollection = db.collection('cuteThings');
+
+        // --- END OF FIREBASE SETUP ---
+
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const counterElement = document.getElementById('counter');
+            const inputElement = document.getElementById('cute-input');
+            const addButton = document.getElementById('add-button');
+            const showButton = document.getElementById('show-button');
+            const displayArea = document.getElementById('display-area');
+
+            let cuteThings = []; // This will now be kept in sync with the database
+            let displayInterval;
+
+            // --- REAL-TIME DATABASE LISTENER ---
+            // This function runs every time the data in the database changes!
+            cuteThingsCollection.orderBy('createdAt', 'asc').onSnapshot(snapshot => {
+                cuteThings = []; // Clear the local list
+                snapshot.forEach(doc => {
+                    // Add each item from the database to our local list
+                    cuteThings.push(doc.data().text);
+                });
+                console.log("Data updated from Firebase:", cuteThings);
+                updateCounter();
+            });
+
+            const updateCounter = () => {
+                counterElement.textContent = cuteThings.length;
+            };
+
+            // NEW: Function to add a cute thing to Firestore
+            const addCuteThing = () => {
+                const newItem = inputElement.value.trim();
+                if (newItem) {
+                    // Add the new item to the 'cuteThings' collection in Firestore
+                    cuteThingsCollection.add({
+                        text: newItem,
+                        createdAt: firebase.firestore.FieldValue.serverTimestamp() // Adds a timestamp
+                    }).then(() => {
+                        console.log("Successfully added to database!");
+                        inputElement.value = ''; // Clear the input box
+                        inputElement.focus();
+                    }).catch(error => {
+                        console.error("Error writing document: ", error);
+                    });
+                }
+            };
+            
+            // This function works the same as before! It just reads the up-to-date 'cuteThings' array.
+            const showAllCuteThings = () => {
+                clearInterval(displayInterval);
+                displayArea.classList.remove('visible');
+                if (cuteThings.length === 0) {
+                    displayArea.textContent = "The list is empty! 🥺";
+                    displayArea.classList.add('visible');
+                    return;
+                }
+                let currentIndex = 0;
+                const displayNext = () => {
+                    displayArea.classList.remove('visible');
+                    setTimeout(() => {
+                        if (currentIndex < cuteThings.length) {
+                            displayArea.textContent = cuteThings[currentIndex];
+                            displayArea.classList.add('visible');
+                            currentIndex++;
+                        } else {
+                            displayArea.textContent = "All done! 🎉";
+                            clearInterval(displayInterval);
+                        }
+                    }, 500);
+                };
+                displayNext();
+                displayInterval = setInterval(displayNext, 2000);
+            };
+
+            // Event Listeners (no changes here)
+            addButton.addEventListener('click', addCuteThing);
+            showButton.addEventListener('click', showAllCuteThings);
+            inputElement.addEventListener('keypress', (event) => {
+                if (event.key === 'Enter') {
+                    addCuteThing();
+                }
+            });
+        });
+    </script>
+</body>
+</html>
